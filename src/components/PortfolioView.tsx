@@ -15,6 +15,8 @@ export default function PortfolioView() {
         purchasePrice: 0
     });
 
+    const [prices, setPrices] = useState<Record<string, number>>({});
+
     useEffect(() => {
         fetchPortfolio();
 
@@ -31,6 +33,31 @@ export default function PortfolioView() {
         };
     }, []);
 
+    useEffect(() => {
+        if (portfolio.length > 0) {
+            updateLivePrices();
+        }
+    }, [portfolio]);
+
+    async function updateLivePrices() {
+        const uniqueSymbols = Array.from(new Set(portfolio.map(item => item.symbol)));
+        const newPrices: Record<string, number> = {};
+
+        for (const symbol of uniqueSymbols) {
+            if (symbol === 'cash') {
+                newPrices[symbol] = 1.0;
+                continue;
+            }
+            // Import fetchRawData inside if needed or use from lib
+            const { fetchRawData } = await import('../lib/api');
+            const data = await fetchRawData(symbol, '1D');
+            if (data && data.length > 0) {
+                newPrices[symbol] = data[data.length - 1].value;
+            }
+        }
+        setPrices(newPrices);
+    }
+
     async function fetchPortfolio() {
         setLoading(true);
         const { data, error } = await supabase
@@ -40,7 +67,6 @@ export default function PortfolioView() {
 
         if (error) {
             console.error('Error fetching portfolio:', error);
-            // Fallback to localStorage if Supabase not configured
             const local = JSON.parse(localStorage.getItem('portfolio') || '[]');
             setPortfolio(local);
         } else {
@@ -142,37 +168,99 @@ export default function PortfolioView() {
             <div className="stats-grid">
                 <div className="stat-card">
                     <div className="stat-label">Valor Total Cartera</div>
-                    <div className="stat-value" id="total-portfolio-value">-- €</div>
+                    <div className="stat-value">
+                        {portfolio.reduce((acc, item) => acc + (item.shares * (prices[item.symbol] || item.purchasePrice)), 0).toLocaleString('es-ES', { style: 'currency', currency: 'EUR' })}
+                    </div>
                 </div>
                 <div className="stat-card">
                     <div className="stat-label">Ganancia/Pérdida Total</div>
-                    <div className="stat-value" id="total-portfolio-profit">-- €</div>
+                    <div className="stat-value" style={{ color: portfolio.reduce((acc, item) => acc + (item.shares * ((prices[item.symbol] || item.purchasePrice) - item.purchasePrice)), 0) >= 0 ? '#3fb950' : '#f85149' }}>
+                        {portfolio.reduce((acc, item) => acc + (item.shares * ((prices[item.symbol] || item.purchasePrice) - item.purchasePrice)), 0).toLocaleString('es-ES', { style: 'currency', currency: 'EUR' })}
+                    </div>
                 </div>
             </div>
 
             <div className="portfolio-table-container">
+                <h3>Posiciones Actuales</h3>
                 <table id="portfolio-table">
                     <thead>
                         <tr>
                             <th>Activo</th>
                             <th>Cantidad</th>
-                            <th>Precio Compra</th>
+                            <th>Coste Medio</th>
+                            <th>Precio Actual</th>
+                            <th>Valor Mercado</th>
+                            <th>P&L</th>
                             <th>Acción</th>
                         </tr>
                     </thead>
                     <tbody id="portfolio-body">
-                        {portfolio.map(item => (
-                            <tr key={item.id}>
-                                <td><strong>{CONFIG.SYMBOLS[item.symbol]?.name || item.symbol}</strong></td>
-                                <td>{item.shares}</td>
-                                <td>{item.purchasePrice.toFixed(2)} €</td>
-                                <td>
-                                    <button className="btn-delete" onClick={() => handleDelete(item.id)}>
-                                        <Trash2 size={16} />
-                                    </button>
-                                </td>
-                            </tr>
-                        ))}
+                        {portfolio.map(item => {
+                            const currentPrice = prices[item.symbol] || item.purchasePrice;
+                            const marketValue = item.shares * currentPrice;
+                            const costBasis = item.shares * item.purchasePrice;
+                            const pnl = marketValue - costBasis;
+                            const pnlPercent = (pnl / costBasis) * 100;
+
+                            return (
+                                <tr key={item.id}>
+                                    <td><strong>{CONFIG.SYMBOLS[item.symbol]?.name || item.symbol}</strong></td>
+                                    <td>{item.shares.toLocaleString('es-ES')}</td>
+                                    <td>{item.purchasePrice.toFixed(2)} €</td>
+                                    <td>{prices[item.symbol] ? prices[item.symbol].toFixed(2) + ' €' : '--'}</td>
+                                    <td>{marketValue.toFixed(2)} €</td>
+                                    <td style={{ color: pnl >= 0 ? '#3fb950' : '#f85149' }}>
+                                        {pnl >= 0 ? '+' : ''}{pnl.toFixed(2)} € ({pnl >= 0 ? '+' : ''}{pnlPercent.toFixed(2)}%)
+                                    </td>
+                                    <td>
+                                        <button className="btn-delete" onClick={() => handleDelete(item.id)}>
+                                            <Trash2 size={16} />
+                                        </button>
+                                    </td>
+                                </tr>
+                            );
+                        })}
+                    </tbody>
+                </table>
+            </div>
+
+            <div className="portfolio-table-container" style={{ marginTop: '2rem' }}>
+                <h3>Previsión de Dividendos (Estimados)</h3>
+                <table id="dividend-table">
+                    <thead>
+                        <tr>
+                            <th>Activo</th>
+                            <th>Acciones</th>
+                            <th>Div. 2025/Acc</th>
+                            <th>Total 2025</th>
+                            <th>Total 2026 (Est.)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {portfolio.filter(item => CONFIG.SYMBOLS[item.symbol]?.div2025).map(item => {
+                            const symbolConfig = CONFIG.SYMBOLS[item.symbol];
+                            const div25 = item.shares * (symbolConfig.div2025 || 0);
+                            const div26 = item.shares * (symbolConfig.div2026est || 0);
+
+                            return (
+                                <tr key={`div-${item.id}`}>
+                                    <td><strong>{symbolConfig.name}</strong></td>
+                                    <td>{item.shares.toLocaleString('es-ES')}</td>
+                                    <td>{symbolConfig.div2025} €</td>
+                                    <td style={{ color: '#3fb950' }}>{div25.toFixed(2)} €</td>
+                                    <td style={{ color: '#3fb950' }}>{div26.toFixed(2)} €</td>
+                                </tr>
+                            );
+                        })}
+                        <tr className="total-row" style={{ fontWeight: 'bold', borderTop: '2px solid #30363d' }}>
+                            <td colSpan={3}>TOTAL ESTIMADO</td>
+                            <td style={{ color: '#3fb950' }}>
+                                {portfolio.reduce((acc, item) => acc + (item.shares * (CONFIG.SYMBOLS[item.symbol]?.div2025 || 0)), 0).toFixed(2)} €
+                            </td>
+                            <td style={{ color: '#3fb950' }}>
+                                {portfolio.reduce((acc, item) => acc + (item.shares * (CONFIG.SYMBOLS[item.symbol]?.div2026est || 0)), 0).toFixed(2)} €
+                            </td>
+                        </tr>
                     </tbody>
                 </table>
             </div>
