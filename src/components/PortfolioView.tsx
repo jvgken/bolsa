@@ -240,6 +240,7 @@ export default function PortfolioView() {
                             <th>Div. 2025/Acc</th>
                             <th>Total 2025</th>
                             <th>Total 2026 (Est.)</th>
+                            <th>Crec. (%)</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -247,6 +248,7 @@ export default function PortfolioView() {
                             const symbolConfig = CONFIG.SYMBOLS[item.symbol];
                             const div25 = item.shares * (symbolConfig.div2025 || 0);
                             const div26 = item.shares * (symbolConfig.div2026est || 0);
+                            const growth = div25 > 0 ? ((div26 - div25) / div25) * 100 : 0;
 
                             return (
                                 <tr key={`div-${item.id}`}>
@@ -255,6 +257,9 @@ export default function PortfolioView() {
                                     <td>{symbolConfig.div2025} €</td>
                                     <td style={{ color: '#3fb950' }}>{div25.toFixed(2)} €</td>
                                     <td style={{ color: '#3fb950' }}>{div26.toFixed(2)} €</td>
+                                    <td style={{ color: growth >= 0 ? '#3fb950' : '#f85149' }}>
+                                        {div25 > 0 ? `${growth >= 0 ? '+' : ''}${growth.toFixed(2)}%` : '--'}
+                                    </td>
                                 </tr>
                             );
                         })}
@@ -265,6 +270,14 @@ export default function PortfolioView() {
                             </td>
                             <td style={{ color: '#3fb950' }}>
                                 {portfolio.reduce((acc, item) => acc + (item.shares * (CONFIG.SYMBOLS[item.symbol]?.div2026est || 0)), 0).toFixed(2)} €
+                            </td>
+                            <td style={{ color: '#3fb950' }}>
+                                {(() => {
+                                    const total25 = portfolio.reduce((acc, item) => acc + (item.shares * (CONFIG.SYMBOLS[item.symbol]?.div2025 || 0)), 0);
+                                    const total26 = portfolio.reduce((acc, item) => acc + (item.shares * (CONFIG.SYMBOLS[item.symbol]?.div2026est || 0)), 0);
+                                    const totalGrowth = total25 > 0 ? ((total26 - total25) / total25) * 100 : 0;
+                                    return total25 > 0 ? `${totalGrowth >= 0 ? '+' : ''}${totalGrowth.toFixed(2)}%` : '--';
+                                })()}
                             </td>
                         </tr>
                     </tbody>
