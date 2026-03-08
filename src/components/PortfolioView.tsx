@@ -191,6 +191,7 @@ export default function PortfolioView() {
                             <th>Precio Actual</th>
                             <th>Valor Mercado</th>
                             <th>P&L</th>
+                            <th>Yield Div (%)</th>
                             <th>Acción</th>
                         </tr>
                     </thead>
@@ -201,16 +202,21 @@ export default function PortfolioView() {
                             const costBasis = item.shares * item.purchasePrice;
                             const pnl = marketValue - costBasis;
                             const pnlPercent = (pnl / costBasis) * 100;
+                            const symbolConfig = CONFIG.SYMBOLS[item.symbol];
+                            const yield2025 = symbolConfig?.div2025 ? (symbolConfig.div2025 / currentPrice) * 100 : 0;
 
                             return (
                                 <tr key={item.id}>
-                                    <td><strong>{CONFIG.SYMBOLS[item.symbol]?.name || item.symbol}</strong></td>
+                                    <td><strong>{symbolConfig?.name || item.symbol}</strong></td>
                                     <td>{item.shares.toLocaleString('es-ES')}</td>
                                     <td>{item.purchasePrice.toFixed(2)} €</td>
                                     <td>{prices[item.symbol] ? prices[item.symbol].toFixed(2) + ' €' : '--'}</td>
                                     <td>{marketValue.toFixed(2)} €</td>
                                     <td style={{ color: pnl >= 0 ? '#3fb950' : '#f85149' }}>
                                         {pnl >= 0 ? '+' : ''}{pnl.toFixed(2)} € ({pnl >= 0 ? '+' : ''}{pnlPercent.toFixed(2)}%)
+                                    </td>
+                                    <td style={{ color: '#bc8cff', fontWeight: '500' }}>
+                                        {yield2025 > 0 ? `${yield2025.toFixed(2)}%` : '--'}
                                     </td>
                                     <td>
                                         <button className="btn-delete" onClick={() => handleDelete(item.id)}>
